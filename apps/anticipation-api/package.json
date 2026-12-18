@@ -1,0 +1,9 @@
+{
+  "name": "@receivables/anticipation-api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@receivables/db": "*",
+    "fastify": "^5.12.10"
+  }
+}

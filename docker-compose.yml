@@ -1,0 +1,95 @@
+name: receivables-anticipation
+
+x-app: &app
+  image: receivables-anticipation-app
+  pull_policy: never
+  volumes:
+    - ./apps:/app/apps
+    - ./packages:/app/packages
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: receivables
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d receivables"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    tmpfs:
+      - /var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *app
+    build: .
+    command: ["npx", "tsx", "packages/db/src/migrate.ts"]
+    environment:
+      DATABASE_URL: postgres://app:app@postgres:5432/receivables
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  invoice-consumer:
+    <<: *app
+    command: ["npx", "tsx", "watch", "apps/invoice-consumer/src/main.ts"]
+    environment:
+      DATABASE_URL: postgres://app:app@postgres:5432/receivables
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      PARTNER_BASE_URL: http://partner-sandbox:4010
+      PARTNER_API_KEY: sandbox_sk_5f2c9a
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  anticipation-api:
+    <<: *app
+    command: ["npx", "tsx", "watch", "apps/anticipation-api/src/main.ts"]
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgres://app:app@postgres:5432/receivables
+      PARTNER_WEBHOOK_SECRET: whsec_sandbox_7d1e4b
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  partner-sandbox:
+    <<: *app
+    command: ["npx", "tsx", "apps/partner-sandbox/src/main.ts"]
+    ports:
+      - "4010:4010"
+    environment:
+      PORT: "4010"
+      DATABASE_URL: postgres://app:app@postgres:5432/partner_sandbox
+      API_KEY: sandbox_sk_5f2c9a
+      WEBHOOK_URL: http://anticipation-api:3000/webhooks/partner
+      WEBHOOK_SECRET: whsec_sandbox_7d1e4b
+      SLOW_RESPONSE_RATE: "0.05"
+      WEBHOOK_DUPLICATE_RATE: "0.1"
+      WEBHOOK_OUT_OF_ORDER_RATE: "0.1"
+    depends_on:
+      postgres:
+        condition: service_healthy

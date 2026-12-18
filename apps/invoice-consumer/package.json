@@ -1,0 +1,10 @@
+{
+  "name": "@receivables/invoice-consumer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@receivables/db": "*",
+    "@receivables/partner-client": "*",
+    "amqplib": "^2.4.4"
+  }
+}

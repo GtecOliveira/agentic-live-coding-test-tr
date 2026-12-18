@@ -1,0 +1,9 @@
+{
+  "name": "@receivables/partner-sandbox",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1"
+  }
+}
